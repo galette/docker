@@ -1,8 +1,9 @@
 name: Nightly Galette Docker image
 
 # Galette develop with the develop branch of every official plugin, from the
-# "nightly" releases their own workflows refresh every night. Those are done by
-# about 09:00 UTC. Not meant for production use.
+# nightly releases refreshed every night. Galette's own lives in galette/nightly
+# (tag "galette"); plugins are still read from their project's "nightly"
+# release until they all are published there. Not meant for production use.
 on:
   schedule:
     - cron: '0 10 * * *'
@@ -31,7 +32,7 @@ jobs:
         galette/galette:nightly
         ghcr.io/galette/galette:nightly
       build-args: |
-        MAIN_PACKAGE_URL=https://github.com/galette/galette/releases/download/nightly/
+        MAIN_PACKAGE_URL=https://github.com/galette/nightly/releases/download/galette/
         GALETTE_RELEASE=galette-dev
         PLUGIN_PACKAGE_URL=https://github.com/galette-plugins/plugin-{name}/releases/download/nightly/
         PLUGIN_AUTO_VERSION=dev
