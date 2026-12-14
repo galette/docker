@@ -1,0 +1,115 @@
+name: Galette release
+
+# Asked by the release workflow of galette/galette once a Galette release is
+# published: bumps ARG GALETTE_VERSION in a pull request, waits for its build
+# test, merges it, then publishes the release of the image, which starts
+# docker-build-and-publish.yml.
+#
+# Written by the release bot: a pull request or a release made with the
+# workflow token would start no workflow at all.
+#
+# Every step can run again: a bump already merged, a release already there
+# are left alone. Run it by hand with the version to resume it.
+
+on:
+  repository_dispatch:
+    types: [galette-release]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Galette version'
+        required: true
+
+concurrency:
+  group: galette-release-${{ github.event.client_payload.version || inputs.version }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'galette/docker'
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ github.event.client_payload.version || inputs.version }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check the version
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'${VERSION}' is not an X.Y.Z version"
+            exit 1
+          fi
+
+      - name: Mint a release bot token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Bump, test and merge
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BOT_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          declared=$(sed -n 's/^ARG GALETTE_VERSION=//p' Dockerfile)
+          if [ "$declared" = "$VERSION" ]; then
+            echo "The Dockerfile declares ${VERSION} already."
+            exit 0
+          fi
+
+          branch="galette-${VERSION}"
+          number=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            id=$(gh api "users/${BOT_SLUG}%5Bbot%5D" --jq .id)
+            git config user.name "${BOT_SLUG}[bot]"
+            git config user.email "${id}+${BOT_SLUG}[bot]@users.noreply.github.com"
+            git switch --quiet -C "$branch"
+            sed -i "s/^ARG GALETTE_VERSION=.*/ARG GALETTE_VERSION=${VERSION}/" Dockerfile
+            grep -qx "ARG GALETTE_VERSION=${VERSION}" Dockerfile \
+              || { echo "::error::could not set GALETTE_VERSION in the Dockerfile"; exit 1; }
+            git commit --quiet -am "Update Galette to ${VERSION}"
+            git push --quiet --force origin "$branch"
+            gh pr create --base "$BASE" --head "$branch" \
+              --title "Update Galette to ${VERSION}" \
+              --body "Galette ${VERSION} has been released: https://github.com/galette/galette/releases/tag/${VERSION}"
+            number=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')
+          fi
+
+          # the build test registers a few seconds after the push
+          sleep 20
+          if ! gh pr checks "$number" --watch --fail-fast --interval 30; then
+            echo "::error::the checks of #${number} failed: fix the branch, then run this workflow again with ${VERSION}"
+            exit 1
+          fi
+          gh pr merge "$number" --rebase --delete-branch
+          echo "#${number} merged."
+
+      # Published by the release bot, so that docker-build-and-publish.yml
+      # starts; its notes follow those of the previous releases.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "::notice::release ${VERSION} exists already."
+            exit 0
+          fi
+          git fetch --quiet origin "$BASE"
+          notes=$(printf '* Galette version: https://galette.eu/download/galette-%s.tar.bz2\n* Provenance can be checked with: `gh attestation verify oci://ghcr.io/galette/galette:%s --repo galette/docker`\n' "$VERSION" "$VERSION")
+          gh release create "$VERSION" --target "$(git rev-parse "origin/${BASE}")" \
+            --title "$VERSION" --generate-notes --notes "$notes"
+          echo "Release ${VERSION} published: the image is being built."
