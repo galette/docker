@@ -12,7 +12,7 @@ LABEL maintainer="GrasDK"
 # @author GrasDK
 
 
-## Plugins versions
+## Plugins versions, an empty one leaves the plugin out
 ARG PLUGIN_AUTO_VERSION="2.3.0"
 ARG PLUGIN_EVENTS_VERSION="2.3.1"
 ARG PLUGIN_FULLCARD_VERSION="2.3.0"
@@ -140,6 +140,7 @@ RUN for plugin in \
       activities:${PLUGIN_ACTIVITIES_VERSION} \
     ; do \
       name="${plugin%%:*}"; version="${plugin##*:}"; \
+      [ -n "${version}" ] || continue; \
       archive="galette-plugin-${name}-${version}"; \
       url="${PLUGIN_PACKAGE_URL//\{name\}/${name}}"; \
       curl -fsSLO --retry 3 --retry-all-errors --retry-delay 10 "${url}${archive}.tar.bz2" \
