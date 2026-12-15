@@ -87,18 +87,18 @@ PHP and its extensions are the packages of the Debian release the image is based
     --load .
     ```
 #### Building the nightly image
-The `nightly` releases of Galette and of each plugin are on GitHub; `{name}` in `PLUGIN_PACKAGE_URL` is replaced with each plugin name:
+The nightlies of Galette and of each plugin are released on [galette/nightly](https://github.com/galette/nightly); `{name}` in `PLUGIN_PACKAGE_URL` is replaced with each plugin name. fullcard and paypal are archived and have no nightly: an empty version leaves them out:
     ```
     docker buildx build --platform linux/amd64 -t galette-local-nightly \
-    --build-arg MAIN_PACKAGE_URL=https://github.com/galette/galette/releases/download/nightly/ \
+    --build-arg MAIN_PACKAGE_URL=https://github.com/galette/nightly/releases/download/galette/ \
     --build-arg GALETTE_RELEASE=galette-dev \
-    --build-arg 'PLUGIN_PACKAGE_URL=https://github.com/galette-plugins/plugin-{name}/releases/download/nightly/' \
+    --build-arg 'PLUGIN_PACKAGE_URL=https://github.com/galette/nightly/releases/download/plugin-{name}/' \
     --build-arg PLUGIN_AUTO_VERSION=dev \
     --build-arg PLUGIN_EVENTS_VERSION=dev \
-    --build-arg PLUGIN_FULLCARD_VERSION=dev \
+    --build-arg PLUGIN_FULLCARD_VERSION= \
     --build-arg PLUGIN_MAPS_VERSION=dev \
     --build-arg PLUGIN_OBJECTSLEND_VERSION=dev \
-    --build-arg PLUGIN_PAYPAL_VERSION=dev \
+    --build-arg PLUGIN_PAYPAL_VERSION= \
     --build-arg PLUGIN_ACTIVITIES_VERSION=dev \
     --load .
     ```
