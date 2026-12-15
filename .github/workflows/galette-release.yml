@@ -1,7 +1,8 @@
 name: Galette release
 
 # Asked by the release workflow of galette/galette once a Galette release is
-# published: bumps ARG GALETTE_VERSION in a pull request, waits for its build
+# published: bumps the Galette version (Dockerfile, compose examples, README)
+# in a pull request, waits for its build
 # test, merges it, then publishes the release of the image, which starts
 # docker-build-and-publish.yml.
 #
@@ -79,6 +80,19 @@ jobs:
             sed -i "s/^ARG GALETTE_VERSION=.*/ARG GALETTE_VERSION=${VERSION}/" Dockerfile
             grep -qx "ARG GALETTE_VERSION=${VERSION}" Dockerfile \
               || { echo "::error::could not set GALETTE_VERSION in the Dockerfile"; exit 1; }
+            sed -i "s/^GALETTE_VERSION=.*/GALETTE_VERSION=${VERSION}/" docker-compose/*/.env
+            # only the examples of the README: "since Galette X.Y.Z" stays
+            old="${declared//./\\.}"
+            sed -i -E \
+              -e "s/\`${old}-[0-9]{8}\`/\`${VERSION}-$(date -u +%Y%m%d)\`/" \
+              -e "s/\`${old}\`/\`${VERSION}\`/" \
+              -e "s/\| Galette ${old}([ ,])/| Galette ${VERSION}\1/g" \
+              -e "s/galette:${old}/galette:${VERSION}/g" \
+              -e "s/\(e\.g\. ${old}\)/(e.g. ${VERSION})/" \
+              README.md
+            if grep -n "$old" README.md docker-compose/*/.env; then
+              echo "::warning::${declared} is still named above: check the pull request"
+            fi
             git commit --quiet -am "Update Galette to ${VERSION}"
             git push --quiet --force origin "$branch"
             gh pr create --base "$BASE" --head "$branch" \
